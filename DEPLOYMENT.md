@@ -4,17 +4,18 @@ Two independent stacks from one [compose.yaml](compose.yaml), run by Portainer:
 
 | | `lilith-accounting` | `nevhgc-accounting` |
 |---|---|---|
-| `DATA_ROOT` | `/home/greg/workspace/manager-io-ext` (existing data) | `/home/greg/accounting/nevhgc` |
+| `DATA_ROOT` | `/home/greg/workspace/lilith/manager-io-ext` | `/home/greg/accounting/nevhgc` |
 | `MANAGER_PORT` | 55667 | 55677 |
 | `MANAGER_MCP_PORT` | 55668 | 55678 |
 | `RECEIPTS_PORT` | 55666 | 55676 |
 | Hostnames | existing | three new ones |
 | Google OAuth clients | existing | new |
-| `SESSION_SECRET`, API token, `mcp` password | existing | new |
+| `RECEIPTS_SESSION_SECRET`, API token, `mcp` password | existing | new |
 
 The other variables are listed in [stack.env.example](stack.env.example).
 Existing values for Lilith are in `secrets/manager-mcp.env` and
-`secrets/receipts.env` on the server. Portainer stack variables are readable by
+`secrets/receipts.env` on the server, where the receipts names have no
+`RECEIPTS_` prefix. Portainer stack variables are readable by
 anyone who can edit the stack or inspect the containers.
 
 ## Before you start
@@ -26,31 +27,21 @@ anyone who can edit the stack or inspect the containers.
   packages are normally private: make the three packages public, or add GHCR
   credentials under Registries in Portainer.
 
-## 1. Cut Lilith over
+## 1. Lilith
 
-1. In Manager, take a backup of each business and keep it off the server.
-2. On the server, stop the hand-run stack, then copy its data:
+Lilith's `data/`, `manager/` and `manager-mcp-oauth/` were copied from the
+hand-run checkout (`/home/greg/workspace/manager-io-ext`) to its `DATA_ROOT`.
 
-       cd /home/greg/workspace/manager-io-ext
-       docker compose down
-       sudo tar czpf ~/accounting-before-portainer.tgz data secrets
-
-3. In Portainer, add a stack named `lilith-accounting` from this repository,
-   compose path `compose.yaml`, and enter the variables.
-4. Check the Manager login, receipts sign-in, the MCP connector, an attachment
-   upload and a bank-feed sync.
-
-Rollback: stop the Portainer stack, then in the server checkout run
-`git checkout 08f7fd6 && ./deploy.sh`. That commit still has the hand-run
-stack's files. Never run it while the Portainer stack is up, as both would use
-the same data.
+Rollback: stop the Portainer stack, then in the old checkout run
+`git checkout 08f7fd6 && ./deploy.sh`. It uses the old copy of the data, so
+anything recorded since the copy would be missing.
 
 ## 2. Create NEVHGC
 
 1. Create the folders. Receipts runs as uid 1001.
 
        mkdir -p /home/greg/accounting/nevhgc/data/{manager,receipts}
-       mkdir -p /home/greg/accounting/nevhgc/secrets/{manager,manager-mcp-oauth}
+       mkdir -p /home/greg/accounting/nevhgc/{manager,manager-mcp-oauth}
        sudo chown 1001:1001 /home/greg/accounting/nevhgc/data/receipts
 
 2. Create the three hostnames in home-gateway, pointing at ports 55677, 55678

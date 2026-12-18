@@ -19,8 +19,8 @@ under `DATA_ROOT`:
 ```
 data/manager/                 # Manager books, attachments and users
 data/receipts/                # receipts database and images
-secrets/manager/              # bank-feed config
-secrets/manager-mcp-oauth/    # MCP sign-in state
+manager/                      # bank-feed config
+manager-mcp-oauth/            # MCP sign-in state
 ```
 
 See [DEPLOYMENT.md](DEPLOYMENT.md) for setting up and updating the stacks.
