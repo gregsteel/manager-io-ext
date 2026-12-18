@@ -1,6 +1,6 @@
-# Portainer deployment
+# Deployment
 
-Two independent stacks from one [compose.yaml](compose.yaml):
+Two independent stacks from one [compose.yaml](compose.yaml), run by Portainer:
 
 | | `lilith-accounting` | `nevhgc-accounting` |
 |---|---|---|
@@ -36,15 +36,14 @@ anyone who can edit the stack or inspect the containers.
        sudo tar czpf ~/accounting-before-portainer.tgz data secrets
 
 3. In Portainer, add a stack named `lilith-accounting` from this repository,
-   compose path `deploy/portainer/compose.yaml`, and enter the variables.
+   compose path `compose.yaml`, and enter the variables.
 4. Check the Manager login, receipts sign-in, the MCP connector, an attachment
    upload and a bank-feed sync.
 
-Rollback: stop the Portainer stack, then run `./deploy.sh` in the checkout.
-
-The root `compose.yaml`, `deploy.sh` and `webhook/` still describe the hand-run
-stack. Don't run them while the Portainer stack is up, as both would use the
-same data.
+Rollback: stop the Portainer stack, then in the server checkout run
+`git checkout 08f7fd6 && ./deploy.sh`. That commit still has the hand-run
+stack's files. Never run it while the Portainer stack is up, as both would use
+the same data.
 
 ## 2. Create NEVHGC
 
@@ -60,7 +59,7 @@ same data.
    `MANAGER_API_KEY=pending`.
 4. In the new Manager, set the administrator password, create the NEVHGC business,
    and create the users, including `mcp` with the permissions described in the
-   [root README](../../README.md).
+   [README](README.md).
 5. Create an access token in the NEVHGC business, set it as `MANAGER_API_KEY`
    and redeploy the stack.
 6. Set up bank feeds at `/setup/bank-feeds` on the NEVHGC MCP hostname.

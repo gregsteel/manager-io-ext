@@ -1,160 +1,79 @@
-# Accounting stack: Manager.io, receipt-submission, manager-mcp.
+# One accounting deployment: Manager, manager-mcp and receipts.
 #
-# Deliberately separate from home-gateway (see ../lilith-accounting/docs/
-# ACCOUNTING_PLATFORM_DEPLOYMENT_SPEC.md §2-4). This project owns none of the
-# public TLS/hostname surface — home-gateway reaches these services via
-# host-published ports (host.docker.internal from its side).
+# Deployed once per organisation as its own Portainer stack (lilith-accounting,
+# nevhgc-accounting). Everything that differs is a stack variable; see
+# stack.env.example. Stacks share no data, credentials or network.
 #
-# Host port bindings are unrestricted (0.0.0.0), matching receipt-submission's
-# existing deploy-docker.sh convention. If you want them loopback-only, bind
-# "127.0.0.1:PORT:..." instead, but verify home-gateway's nginx can still
-# reach them via host.docker.internal under Colima before relying on that —
-# host.docker.internal's ability to reach 127.0.0.1-bound host ports is a
-# Docker Desktop behavior on macOS and is not guaranteed identical under
-# Colima's Lima-VM networking.
-#
-# Host ports below are hardcoded, not env-overridable: they're a fixed
-# contract with home-gateway's MANAGER_UPSTREAM / MANAGER_MCP_UPSTREAM /
-# RECEIPTS_UPSTREAM (home-gateway/.env.example). Changing one here without
-# changing it there breaks routing silently.
-#
-# Secrets and bind-mount data live under ./secrets and ./data at the repo
-# root, alongside this file and deploy.sh.
-
-name: accounting
+# No `name:` or `container_name:` here on purpose: the Portainer stack name
+# namespaces containers and networks, so two stacks don't collide.
 
 services:
   manager:
-    # Built from a fork (chrborg/manager.io's published download URL was
-    # stale, pinned to an old Manager version) rather than pulled — see
-    # https://github.com/gregsteel/docker-manager.io/tree/update-manager
-    # (vendored in as the docker-manager.io submodule, pinned to that branch)
-    build:
-      context: ./docker-manager.io
-    container_name: accounting-manager
+    image: ghcr.io/gregsteel/accounting-manager:${IMAGE_TAG:-latest}
     restart: unless-stopped
     ports:
-      - "55667:8080"
+      - "${MANAGER_PORT:?}:8080"
     volumes:
-      - ${MANAGER_DATA_DIR:-./data/manager}:/data
-    # No documented env-based API token config for this image (per Docker Hub
-    # description, only the /data mount is documented). The API access token
-    # is generated inside the Manager UI itself (spec §6 step 7), not set here.
+      - type: bind
+        source: ${DATA_ROOT:?}/data/manager
+        target: /data
+        bind:
+          create_host_path: false
 
   manager-mcp:
-    build:
-      context: ./manager-mcp
-    container_name: accounting-manager-mcp
+    image: ghcr.io/gregsteel/accounting-manager-mcp:${IMAGE_TAG:-latest}
     restart: unless-stopped
     depends_on:
       - manager
     ports:
-      - "55668:8080"
-    env_file:
-      - ./secrets/manager-mcp.env
+      - "${MANAGER_MCP_PORT:?}:8080"
     volumes:
-      # Read-write: the /setup/bank-feeds UI saves a chosen provider's
-      # config here (see manager-mcp/src/manager_mcp/bank_feed_providers/
-      # feeds_config.py) instead of into manager-mcp.env, so a Basiq
-      # username/password entered through that page never lands in an env
-      # file. Scoped to its own subdirectory of ./secrets, not the whole
-      # tree, since manager-mcp only needs to read/write this one file.
-      - ./secrets/manager:/secrets/manager
-      # FastMCP's OAuthProxy (behind AllowlistedGoogleProvider) persists all
-      # OAuth state here by default — registered clients, refresh tokens,
-      # JTI mappings — as an encrypted file store, keyed by a fingerprint
-      # derived from the client secret (stable across restarts). Without
-      # this mount it lives in the container's ephemeral writable layer, so
-      # every recreate wipes it and forces callers (e.g. Cowork) through a
-      # full re-auth instead of silently reusing their existing token.
-      # Under secrets/, not data/, since the contents are OAuth tokens.
-      - ./secrets/manager-mcp-oauth:/root/.local/share/fastmcp
+      - type: bind
+        source: ${DATA_ROOT:?}/secrets/manager
+        target: /secrets/manager
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${DATA_ROOT:?}/secrets/manager-mcp-oauth
+        target: /root/.local/share/fastmcp
+        bind:
+          create_host_path: false
     environment:
+      TZ: ${TZ:-Australia/Melbourne}
+      MANAGER_API_URL: http://manager:8080/api2
+      MANAGER_API_KEY: ${MANAGER_API_KEY:?}
+      MANAGER_UI_USERNAME: ${MANAGER_UI_USERNAME:-}
+      MANAGER_UI_PASSWORD: ${MANAGER_UI_PASSWORD:-}
       MANAGER_MCP_TRANSPORT: http
       MANAGER_MCP_HTTP_HOST: 0.0.0.0
       MANAGER_MCP_HTTP_PORT: "8080"
-      # Container defaults to UTC otherwise, so `docker compose logs` shows
-      # GMT timestamps that don't match the business's local time.
-      TZ: Australia/Melbourne
-      # Container-to-container traffic uses the manager service's *internal*
-      # Docker DNS name/port (8080), never the host-published port (55667) —
-      # nothing inside manager's own network namespace listens on 55667.
-      MANAGER_API_URL: http://manager:8080/api2
-      # Hourly trigger of a bank-feed import via whichever provider is
-      # configured (see /setup/bank-feeds). Runs inside this process, not as
-      # a Cowork task. Unset or 0 disables it (stdio/dev default).
-      MANAGER_MCP_BANK_FEED_SYNC_INTERVAL_SECONDS: "3600"
+      MANAGER_MCP_OAUTH_BASE_URL: ${MANAGER_MCP_OAUTH_BASE_URL:?}
+      MANAGER_MCP_OAUTH_GOOGLE_CLIENT_ID: ${MANAGER_MCP_OAUTH_GOOGLE_CLIENT_ID:?}
+      MANAGER_MCP_OAUTH_GOOGLE_CLIENT_SECRET: ${MANAGER_MCP_OAUTH_GOOGLE_CLIENT_SECRET:?}
+      MANAGER_MCP_ALLOWED_EMAILS: ${MANAGER_MCP_ALLOWED_EMAILS:?}
+      MANAGER_MCP_WRITE_SCOPES: ${MANAGER_MCP_WRITE_SCOPES:-}
+      MANAGER_MCP_DELETE_SCOPES: ${MANAGER_MCP_DELETE_SCOPES:-}
+      MANAGER_MCP_BANK_FEED_SYNC_INTERVAL_SECONDS: ${MANAGER_MCP_BANK_FEED_SYNC_INTERVAL_SECONDS:-3600}
       MANAGER_MCP_BANK_FEED_CONFIG_PATH: /secrets/manager/feeds.config
 
   receipts:
-    build:
-      context: ./receipt-submission
-      args:
-        # Set by deploy.sh from git before every build so the running app
-        # can show what commit/time it was actually built from (§9.1 of the
-        # receipts spec) — otherwise "it's deployed" is unverifiable from
-        # the browser alone.
-        BUILD_SHA: ${BUILD_SHA:-unknown}
-        BUILD_TIME: ${BUILD_TIME:-unknown}
-    container_name: accounting-receipts
+    image: ghcr.io/gregsteel/accounting-receipts:${IMAGE_TAG:-latest}
     restart: unless-stopped
     ports:
-      - "55666:55666"
+      - "${RECEIPTS_PORT:?}:55666"
     volumes:
-      - ${RECEIPTS_DATA_DIR:-./data/receipts}:/app/data
-    env_file:
-      - ./secrets/receipts.env
+      - type: bind
+        source: ${DATA_ROOT:?}/data/receipts
+        target: /app/data
+        bind:
+          create_host_path: false
     environment:
+      TZ: ${TZ:-Australia/Melbourne}
       APP_ENV: prod
       DATA_DIR: /app/data
-
-  webhook:
-    # Auto-deploy on push to main. Not exposed publicly (127.0.0.1 only) —
-    # reached exclusively through an authenticated `gh webhook forward`
-    # tunnel run on this host (see README's "Webhook auto-deploy" section),
-    # consistent with this project owning no public TLS/hostname surface
-    # (see the top-of-file note). HMAC-SHA256 verification in hooks.json is
-    # still enforced as defense in depth.
-    #
-    # Built locally (see webhook/Dockerfile) rather than pulled from
-    # lwlook/webhook: that image is amd64-only and doesn't run cleanly on an
-    # arm64 deploy host. The Dockerfile fetches the matching-arch adnanh/
-    # webhook release binary directly and also bundles git + docker CLI.
-    build:
-      context: ./webhook
-    container_name: accounting-webhook
-    restart: unless-stopped
-    command: ["-verbose", "-hooks=/etc/webhook/hooks.json", "-hotreload"]
-    environment:
-      # Container defaults to UTC otherwise, so its logs (including
-      # deploy-hook.sh's output) don't match the business's local time —
-      # same reasoning as manager-mcp's TZ setting above.
-      TZ: Australia/Melbourne
-      # deploy-hook.sh cd's here before running ./deploy.sh. Must equal the
-      # repo's real absolute path on the host (see the volumes note below),
-      # not some in-container-only path — deploy.sh's `docker compose` calls
-      # go out through the mounted docker.sock to the *host* daemon, which
-      # resolves compose.yaml's relative bind-mount paths (e.g.
-      # ./data/receipts) against this cwd. If it were an in-container-only
-      # path like /repo, the host daemon would silently create/mount a
-      # bogus, empty, root-owned directory at that literal path instead of
-      # the real ./data/receipts — which is what caused the receipts
-      # container's "EACCES: mkdir /app/data/files" (it was writing into
-      # that bogus mount, not the real data dir).
-      HOST_REPO_DIR: ${PWD}
-    ports:
-      - "127.0.0.1:55670:9000"
-    volumes:
-      # Real secret lives only in webhook/hooks.json (gitignored, copied from
-      # hooks.json.example) — never committed.
-      - ./webhook/hooks.json:/etc/webhook/hooks.json:ro
-      - ./webhook/scripts:/opt/scripts:ro
-      # Mirror-mounted at the same absolute path it has on the host (not
-      # /repo) — see the HOST_REPO_DIR note above for why that matters.
-      - ${PWD}:${PWD}
-      # Deploy key with pull access to this repo (read-only). Required
-      # because origin is an SSH remote (git@github.com:...).
-      - ${WEBHOOK_SSH_DIR:-./secrets/webhook-ssh}:/root/.ssh:ro
-      # Lets deploy.sh's `docker compose` calls control the *host* daemon —
-      # see the docker.sock caveat in this service's comment above.
-      - /var/run/docker.sock:/var/run/docker.sock
+      ALLOWED_USERS: ${ALLOWED_USERS:?}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:?}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:?}
+      GOOGLE_REDIRECT_URI: ${GOOGLE_REDIRECT_URI:?}
+      SESSION_SECRET: ${SESSION_SECRET:?}
+      NATIVE_APP_REDIRECT: ${NATIVE_APP_REDIRECT:-receipts://auth}
