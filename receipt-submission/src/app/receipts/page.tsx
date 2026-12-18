@@ -1,6 +1,7 @@
 import { getBrand } from "@/lib/brand";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { ReceiptList } from "@/components/ReceiptList";
 import { getSession } from "@/lib/auth/session";
 import { needsHumanReview, parseAnalysis } from "@/lib/analysis";
 import { isMobileRequest } from "@/lib/is-mobile-request";
@@ -109,49 +110,20 @@ export default async function ReceiptsPage({
           No receipts here.
         </p>
       ) : (
-        <ul className="space-y-3">
-          {receipts.map((receipt) => {
-            const s = status(receipt);
-            const vendor = parseAnalysis(receipt.analysisJson).vendor;
-            return (
-              <li key={receipt.id}>
-                <Link
-                  href={`/review/${receipt.id}`}
-                  className="flex items-center gap-3 rounded-xl border border-black/10 bg-surface p-3 transition-colors hover:border-accent/40"
-                >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={`/api/receipts/${receipt.id}/image`}
-                    alt=""
-                    className="h-16 w-16 shrink-0 rounded-lg object-cover"
-                  />
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium text-foreground">
-                      {receipt.filename}
-                    </p>
-                    <p className="mt-0.5 text-xs text-muted">
-                      {new Date(receipt.createdAt).toLocaleString()} ·{" "}
-                      {receipt.submittedBy}
-                    </p>
-                    <span
-                      className={`mt-1.5 inline-block rounded-full px-2 py-0.5 text-xs font-medium ${s.className}`}
-                    >
-                      {s.label}
-                    </span>
-                    {s.reason ? (
-                      <p className="mt-1 truncate text-xs text-danger">{s.reason}</p>
-                    ) : null}
-                  </div>
-                  {vendor ? (
-                    <span className="max-w-[35%] shrink-0 truncate text-right text-sm font-medium text-foreground">
-                      {vendor}
-                    </span>
-                  ) : null}
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
+        <ReceiptList
+          // Remount per tab so a selection never carries over to hidden rows.
+          key={filter}
+          receipts={receipts.map((receipt) => ({
+            id: receipt.id,
+            filename: receipt.filename,
+            // Formatted here so server and client render the same text.
+            uploaded: new Date(receipt.createdAt).toLocaleString(),
+            submittedBy: receipt.submittedBy,
+            processed: receipt.processedAt !== null,
+            vendor: parseAnalysis(receipt.analysisJson).vendor,
+            status: status(receipt),
+          }))}
+        />
       )}
     </div>
   );

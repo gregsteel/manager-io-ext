@@ -134,6 +134,7 @@ save, and confirm the receipt remains unprocessed with updated analysis.
 4. **Given** item edits, **When** they are saved, **Then** each item's `category` round-trips unedited, so a human correcting a description does not blank the category Cowork assigned.
 5. **Given** items that do not sum to the declared total, **When** the form renders, **Then** the running total flags in red.
 6. **Given** a processed receipt, **When** the page renders, **Then** no Delete button is shown, and `DELETE` returns `409` until it is marked unprocessed.
+7. **Given** the receipts list, **When** the user deletes one row, or selects several and deletes them, and confirms, **Then** those receipts and their images are removed; processed receipts cannot be selected.
 
 ---
 
@@ -997,8 +998,16 @@ the pill only when `needsHumanReview` is true, truncated to one line. When
 `analysis_json` has been parsed, the row's right edge also shows the
 `vendor` (§6.2) — the supplier as extracted by Cowork — truncated so it
 doesn't crowd the thumbnail/filename/status column; blank when there's no
-analysis yet. The row links to `/review/:id` (§9.3). This is a read model
-only; nothing here writes to the database. 200 is `listReceipts`'s clamp
+analysis yet. The row links to `/review/:id` (§9.3).
+
+The rows are a client component (`src/components/ReceiptList.tsx`) so receipts
+can be deleted from the list. Each unprocessed row has a **Delete** button and
+a checkbox; **Select all** ticks every unprocessed row in the current tab, and
+**Delete selected** removes them. Both deletes need a second, confirming click
+and are permanent. Processed rows have a disabled checkbox and no Delete
+button. Deletion calls `DELETE /api/receipts/:id` (§7) once per receipt, so
+there is no bulk endpoint; if some fail, the rest are still deleted and the
+page reports how many were not. Switching tabs clears the selection. 200 is `listReceipts`'s clamp
 ceiling (§6.3) — there is no pagination past that.
 
 ### 9.2 Upload — `/upload`
@@ -1070,7 +1079,7 @@ receipt image (`GET /api/receipts/:id/image`, tap to enlarge), a
 under the original `filename` rather than the id), a **Mark
 processed**/**Mark unprocessed** toggle (`POST /api/receipts/:id/status`,
 §7 — local state updates immediately from the response), a **Delete** link
-(only rendered while unprocessed; `window.confirm` before calling
+(only rendered while unprocessed; a second, confirming click before calling
 `DELETE /api/receipts/:id` and redirecting to `/receipts` on success),
 vendor/abn/date/dueDate/total/currency/reference, an editable item table
 (description, amount, and GST — category isn't a human-editable field here;
