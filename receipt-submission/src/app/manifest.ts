@@ -1,14 +1,18 @@
 import type { MetadataRoute } from "next";
+import { getBrand } from "@/lib/brand";
+
+export const dynamic = "force-dynamic";
 
 export default function manifest(): MetadataRoute.Manifest {
+  const { appName, orgName, themeColor } = getBrand();
   return {
-    name: "Receipt Submission",
-    short_name: "Receipts",
+    name: appName,
+    short_name: orgName || "Receipts",
     description: "Capture a receipt and save it on the server.",
     start_url: "/",
     display: "standalone",
     background_color: "#e8eef2",
-    theme_color: "#e8eef2",
+    theme_color: themeColor ?? "#e8eef2",
     orientation: "portrait",
     icons: [
       {

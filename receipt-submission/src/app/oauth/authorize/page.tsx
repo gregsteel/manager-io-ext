@@ -1,3 +1,4 @@
+import { getBrand } from "@/lib/brand";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { isAllowedEmail } from "@/lib/auth/allowed-users";
@@ -80,7 +81,7 @@ function errorScreen(message: string) {
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col justify-center px-5">
       <p className="text-sm font-medium tracking-wide text-muted uppercase">
-        Receipts
+        {getBrand().appName}
       </p>
       <h1 className="mt-2 text-3xl font-semibold tracking-tight">
         Can’t connect
@@ -105,7 +106,7 @@ function consentScreen(client: McpClient, request: AuthorizeRequest) {
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col justify-center px-5">
       <p className="text-sm font-medium tracking-wide text-muted uppercase">
-        Receipts
+        {getBrand().appName}
       </p>
       <h1 className="mt-2 text-3xl font-semibold tracking-tight">
         Allow access?

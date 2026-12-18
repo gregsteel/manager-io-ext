@@ -7,6 +7,9 @@ struct HeldReceipt: Codable, Identifiable, Equatable {
   let capturedAt: Date
   var attempts: Int
   var lastError: String?
+  /// `APIClient.serverID` of the server it was captured for. It is only ever
+  /// uploaded there. Nil in records written before this was tracked.
+  var server: String?
 }
 
 /// Receipts that failed to upload live on disk here until the server accepts
@@ -30,7 +33,10 @@ final class ReceiptQueue {
     case pending(remaining: Int, message: String)
   }
 
-  private(set) var held: [HeldReceipt] = []
+  /// Everything on disk, for every server.
+  private var records: [HeldReceipt] = []
+  /// The configured server, mirrored here so views update when it changes.
+  private var server = APIClient.baseURL.map(APIClient.serverID)
   private(set) var isRetrying = false
 
   private let folder: URL
@@ -39,7 +45,31 @@ final class ReceiptQueue {
     let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
     folder = documents.appendingPathComponent("HeldReceipts", isDirectory: true)
     try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-    held = loadIndex()
+    records = loadIndex()
+    adoptUntaggedRecords()
+  }
+
+  /// Held receipts for the configured server.
+  var held: [HeldReceipt] {
+    records.filter { $0.server != nil && $0.server == server }
+  }
+
+  /// How many are kept back for a different server.
+  var heldForOtherServers: Int { records.count - held.count }
+
+  /// Call after the server setting changes.
+  func serverChanged() {
+    server = APIClient.baseURL.map(APIClient.serverID)
+  }
+
+  /// Receipts held by an earlier version of the app have no server recorded;
+  /// they belong to the one that was configured when the app was updated.
+  private func adoptUntaggedRecords() {
+    guard let server, records.contains(where: { $0.server == nil }) else { return }
+    for index in records.indices where records[index].server == nil {
+      records[index].server = server
+    }
+    saveIndex()
   }
 
   /// Latest error across held receipts, for the home dashboard.
@@ -53,16 +83,20 @@ final class ReceiptQueue {
     guard let data = ReceiptImage.jpegData(from: image) else {
       return .failed("Could not encode that photo.")
     }
+    guard let target = APIClient.baseURL else {
+      return .failed("No server configured.")
+    }
 
     do {
-      try await APIClient.upload(imageData: data, capturedAt: capturedAt, token: token)
+      try await APIClient.upload(imageData: data, capturedAt: capturedAt, token: token, to: target)
       return .saved
     } catch {
       var record = HeldReceipt(
         id: UUID(),
         capturedAt: capturedAt,
         attempts: 1,
-        lastError: Self.displayMessage(for: error)
+        lastError: Self.displayMessage(for: error),
+        server: APIClient.serverID(target)
       )
       guard write(&record, imageData: data) else {
         return .failed("Could not reach the server or save the photo on this phone.")
@@ -89,7 +123,7 @@ final class ReceiptQueue {
   @discardableResult
   func retryHeld(token: String? = nil) async -> RetryResult {
     guard !isRetrying else { return .idle }
-    guard !held.isEmpty else { return .idle }
+    guard !held.isEmpty, let target = APIClient.baseURL else { return .idle }
 
     let resolved =
       token
@@ -105,6 +139,9 @@ final class ReceiptQueue {
     var lastMessage = "Upload failed."
 
     for record in held {
+      // Stop if the server was changed mid-run: the rest wait for their own.
+      guard APIClient.baseURL == target else { return .idle }
+
       guard var data = try? Data(contentsOf: imageURL(record.id)) else {
         discard(record.id)
         continue
@@ -118,7 +155,8 @@ final class ReceiptQueue {
       }
 
       do {
-        try await APIClient.upload(imageData: data, capturedAt: record.capturedAt, token: resolved)
+        try await APIClient.upload(
+          imageData: data, capturedAt: record.capturedAt, token: resolved, to: target)
         discard(record.id)
         uploaded += 1
       } catch {
@@ -129,6 +167,9 @@ final class ReceiptQueue {
           $0.lastError = message
         }
         if let upload = error as? APIClient.UploadError, upload.status == 401 {
+          // A rejection from a server we've since left says nothing about the
+          // current sign-in.
+          guard APIClient.baseURL == target else { return .idle }
           return .needsSignIn
         }
       }
@@ -154,7 +195,7 @@ final class ReceiptQueue {
   }
 
   private func saveIndex() {
-    guard let data = try? JSONEncoder().encode(held) else { return }
+    guard let data = try? JSONEncoder().encode(records) else { return }
     try? data.write(to: indexURL, options: .atomic)
   }
 
@@ -164,14 +205,14 @@ final class ReceiptQueue {
     } catch {
       return false
     }
-    held.append(record)
+    records.append(record)
     saveIndex()
     return true
   }
 
   private func update(_ id: UUID, _ change: (inout HeldReceipt) -> Void) {
-    guard let index = held.firstIndex(where: { $0.id == id }) else { return }
-    change(&held[index])
+    guard let index = records.firstIndex(where: { $0.id == id }) else { return }
+    change(&records[index])
     saveIndex()
   }
 
@@ -186,18 +227,17 @@ final class ReceiptQueue {
     discard(id)
   }
 
-  /// Clears the entire local retry queue.
+  /// Clears the retry queue for the configured server. Receipts held for
+  /// other servers are kept.
   func removeAll() {
     for record in held {
-      try? FileManager.default.removeItem(at: imageURL(record.id))
+      discard(record.id)
     }
-    held = []
-    saveIndex()
   }
 
   private func discard(_ id: UUID) {
     try? FileManager.default.removeItem(at: imageURL(id))
-    held.removeAll { $0.id == id }
+    records.removeAll { $0.id == id }
     saveIndex()
   }
 }

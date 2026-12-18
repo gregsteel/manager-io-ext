@@ -5,9 +5,11 @@ import Link from "next/link";
 export function ReceiptCapture({
   userEmail,
   showUpload,
+  appName,
 }: {
   userEmail: string;
   showUpload: boolean;
+  appName: string;
 }) {
   return (
     <div className="flex min-h-dvh flex-col">
@@ -18,7 +20,7 @@ export function ReceiptCapture({
         <div className="flex items-start justify-between gap-3">
           <div>
             <p className="text-sm font-medium tracking-wide text-muted uppercase">
-              Receipts
+              {appName}
             </p>
             <h1 className="mt-1 text-2xl font-semibold tracking-tight text-foreground">
               Scan on iPhone

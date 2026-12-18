@@ -137,6 +137,16 @@ struct ContentView: View {
   @ViewBuilder
   private var heldSummary: some View {
     let waiting = queue.held.count
+    let elsewhere = queue.heldForOtherServers
+    if elsewhere > 0 {
+      Text(
+        "\(elsewhere) waiting for another server. "
+          + "Switch back to that server to upload \(elsewhere == 1 ? "it" : "them")."
+      )
+      .font(.footnote)
+      .foregroundStyle(.secondary)
+      .multilineTextAlignment(.center)
+    }
     if waiting > 0 {
       VStack(spacing: 12) {
         Label(

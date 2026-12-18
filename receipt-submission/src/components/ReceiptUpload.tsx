@@ -33,7 +33,7 @@ async function uploadOne(file: File): Promise<{ id: string }> {
   return body;
 }
 
-export function ReceiptUpload() {
+export function ReceiptUpload({ appName }: { appName: string }) {
   const [items, setItems] = useState<QueueItem[]>([]);
   const [dragging, setDragging] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -109,7 +109,7 @@ export function ReceiptUpload() {
           href="/receipts"
           className="text-sm font-medium tracking-wide text-muted uppercase hover:text-foreground"
         >
-          ← Receipts
+          ← {appName}
         </Link>
         <h1 className="mt-1 text-2xl font-semibold tracking-tight text-foreground">
           Upload receipts

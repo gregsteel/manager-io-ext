@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Outfit } from "next/font/google";
+import { getBrand } from "@/lib/brand";
 import "./globals.css";
 
 const outfit = Outfit({
@@ -8,14 +9,18 @@ const outfit = Outfit({
   display: "swap",
 });
 
-export const metadata: Metadata = {
-  title: "Receipt Submission",
+export const dynamic = "force-dynamic";
+
+export function generateMetadata(): Metadata {
+  const { appName } = getBrand();
+  return {
+  title: appName,
   description: "Capture a receipt and save it on the server.",
-  applicationName: "Receipts",
+  applicationName: appName,
   appleWebApp: {
     capable: true,
     statusBarStyle: "default",
-    title: "Receipts",
+    title: appName,
   },
   formatDetection: {
     telephone: false,
@@ -25,23 +30,39 @@ export const metadata: Metadata = {
     apple: "/apple-icon",
   },
   manifest: "/manifest.webmanifest",
-};
+  };
+}
 
-export const viewport: Viewport = {
-  themeColor: "#e8eef2",
+export function generateViewport(): Viewport {
+  return {
+  themeColor: getBrand().themeColor ?? "#e8eef2",
   width: "device-width",
   initialScale: 1,
   maximumScale: 1,
   userScalable: false,
   viewportFit: "cover",
-};
+  };
+}
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   const buildSha = process.env.BUILD_SHA ?? "unknown";
   const buildTime = process.env.BUILD_TIME ?? "unknown";
 
+  const { themeColor } = getBrand();
+  const accentStyle = themeColor
+    ? ({
+        "--accent": themeColor,
+        "--accent-pressed": `color-mix(in srgb, ${themeColor} 80%, black)`,
+        "--accent-soft": `color-mix(in srgb, ${themeColor} 18%, white)`,
+      } as React.CSSProperties)
+    : undefined;
+
   return (
-    <html lang="en" className={`${outfit.variable} h-full antialiased`}>
+    <html
+      lang="en"
+      className={`${outfit.variable} h-full antialiased`}
+      style={accentStyle}
+    >
       <body className="min-h-dvh bg-background font-sans text-foreground">
         <div
           className="min-h-dvh"
