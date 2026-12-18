@@ -11,29 +11,19 @@ This project does not own TLS, public hostnames, or nginx. This stack publishes 
 
 ## Setup
 
-Secrets and bind-mount data live at the repo root, alongside `compose.yaml`
-and `deploy.sh`:
+[compose.yaml](compose.yaml) runs one deployment from prebuilt images, and
+Portainer runs one stack per organisation. Every setting is a stack variable,
+listed in [stack.env.example](stack.env.example). Data lives in bind mounts
+under `DATA_ROOT`:
 
 ```
-secrets/             # real *.env files — gitignored, mode 0600, never committed
-  manager.env.example
-  manager-mcp.env.example
-  receipts.env.example
-data/                # bind mounts — gitignored
-  manager/           # -> /data in the manager container
-  receipts/          # -> /app/data in the receipts container
+data/manager/                 # Manager books, attachments and users
+data/receipts/                # receipts database and images
+secrets/manager/              # bank-feed config
+secrets/manager-mcp-oauth/    # MCP sign-in state
 ```
 
-```sh
-cp secrets/manager-mcp.env.example secrets/manager-mcp.env
-cp secrets/receipts.env.example secrets/receipts.env
-chmod 600 secrets/*.env
-# fill in real values — see the spec's §8 for what each secret is and where it comes from
-```
-
-`manager-mcp.env` needs `MANAGER_UI_USERNAME`/`MANAGER_UI_PASSWORD` in addition
-to `MANAGER_API_KEY` if you want attachment uploads to work — see "The Manager
-`mcp` user" below for what that account needs and why.
+See [DEPLOYMENT.md](DEPLOYMENT.md) for setting up and updating the stacks.
 
 ### The Manager `mcp` user (for attachment uploads and bank-feed sync)
 
@@ -75,8 +65,7 @@ can't (e.g. the Aussie Bank Feeds login); see `manager-mcp/README.md`'s
    form, which looks identical to a login failure in `manager-mcp`'s logs
    until you actually read the response body. Grant only what the tools
    need — nothing else.
-3. Add the credentials to `secrets/manager-mcp.env` (not
-   `compose.yaml` — see its `MANAGER_API_KEY` for the existing pattern):
+3. Add the credentials as stack variables:
    ```
    MANAGER_UI_USERNAME=mcp
    MANAGER_UI_PASSWORD=<the password you set in step 1>
@@ -91,27 +80,11 @@ actual request/response (status, redirect `Location`, and — on an
 unexpected 200 — the full response body) for both endpoints; don't guess
 from the exception text alone, log what Manager actually sent back.
 
-Once all `secrets/*.env` files are in place, from the repo root:
-
-```sh
-./deploy.sh
-# or: docker compose up -d
-```
-
-## Webhook auto-deploy
-
-Pushes to `main` can trigger an automatic `git pull && ./deploy.sh` on the
-deploy server via a `webhook` service (`lwlook/webhook`, wrapping
-`adnanh/webhook`), gated by HMAC-SHA256 signature verification. See
-[webhook/README.md](webhook/README.md) for full setup — both the no-public-
-endpoint route (`gh webhook forward`, the default for this project) and the
-direct-GitHub-webhook-through-a-reverse-proxy alternative.
-
 ## What's implemented vs. still open
 
 Implemented here:
-- Root `compose.yaml` for the stack, with `manager-mcp` and `receipts` built
-  from their sibling packages (no vendoring — see spec §2), and `manager` built
+- `compose.yaml` for the stack, using images built by GitHub Actions, with
+  `manager-mcp` and `receipts` built from their sibling packages (no vendoring — see spec §2), and `manager` built
   from a fork (`https://github.com/gregsteel/docker-manager.io`, branch
   `update-manager`) via the `docker-manager.io` submodule — not pulled from
   `chrborg/manager.io:latest`, whose published download URL was stale.
@@ -135,17 +108,3 @@ to actually exercise, per spec §12):
   being built in a separate session against the same spec.
 - Creating the separate Google OAuth clients in Google Cloud Console — only a
   human can do this step: Manager UI, manager-mcp and receipts.
-
-## Note on this build
-
-The `manager-mcp` Dockerfile (`../manager-mcp/Dockerfile`) was written and
-lint/unit-tested, but **not build-verified in a running container** — Docker
-Desktop wasn't reachable in the environment this was authored in
-(`docker info` failed to connect to the daemon). Run `docker compose build`
-from the repo root before trusting either it or the `manager` submodule build.
-
-The `manager` service's submodule build context means the build host needs
-network access to GitHub at build time (`docker compose build` / `up
---build`), unlike a plain `image:` pull. If the deployment server has no
-outbound access to GitHub, build the image somewhere that does and push it to
-a registry the server can pull from instead.
