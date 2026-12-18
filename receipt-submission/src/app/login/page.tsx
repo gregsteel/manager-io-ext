@@ -1,3 +1,5 @@
+import { getBrand } from "@/lib/brand";
+
 type LoginPageProps = {
   searchParams: Promise<{ error?: string }>;
 };
@@ -16,7 +18,7 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
     >
       <div className="animate-fade-in">
         <p className="text-sm font-medium tracking-wide text-muted uppercase">
-          Receipts
+          {getBrand().appName}
         </p>
         <h1 className="mt-2 text-3xl font-semibold tracking-tight text-foreground">
           Sign in to continue

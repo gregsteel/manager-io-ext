@@ -71,6 +71,7 @@ struct ServerSettingsView: View {
 
     let changed = url.absoluteString != APIClient.baseURL?.absoluteString
     APIClient.setBaseURL(url)
+    ReceiptQueue.shared.serverChanged()
     if changed {
       session.signOut()
     }
@@ -82,6 +83,7 @@ struct ServerSettingsView: View {
 
   private func remove() {
     APIClient.setBaseURL(nil)
+    ReceiptQueue.shared.serverChanged()
     session.signOut()
     text = ""
     onChange()

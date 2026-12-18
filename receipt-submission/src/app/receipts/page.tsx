@@ -1,3 +1,4 @@
+import { getBrand } from "@/lib/brand";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getSession } from "@/lib/auth/session";
@@ -71,7 +72,7 @@ export default async function ReceiptsPage({
         <div className="flex items-start justify-between gap-3">
           <div>
             <p className="text-sm font-medium tracking-wide text-muted uppercase">
-              Receipts
+              {getBrand().appName}
             </p>
             <h1 className="mt-1 text-2xl font-semibold tracking-tight text-foreground">
               All receipts

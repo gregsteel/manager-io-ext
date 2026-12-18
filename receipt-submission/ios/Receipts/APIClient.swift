@@ -84,10 +84,20 @@ enum APIClient {
     return components.url!
   }
 
-  static func upload(imageData: Data, capturedAt: Date, token: String) async throws {
-    guard let baseURL else {
-      throw UploadError(status: nil, message: "No server configured.")
-    }
+  /// Identifies a server for matching held receipts to it, ignoring differences
+  /// that don't change where a request goes (letter case, trailing slash).
+  static func serverID(_ url: URL) -> String {
+    var components = URLComponents(url: url, resolvingAgainstBaseURL: false)
+    if let scheme = components?.scheme { components?.scheme = scheme.lowercased() }
+    if let host = components?.host { components?.host = host.lowercased() }
+    var id = components?.string ?? url.absoluteString
+    while id.hasSuffix("/") { id.removeLast() }
+    return id
+  }
+
+  /// The server is passed in rather than read here, so a receipt can't be sent
+  /// somewhere else if the setting changes while uploads are in progress.
+  static func upload(imageData: Data, capturedAt: Date, token: String, to baseURL: URL) async throws {
     var request = URLRequest(url: baseURL.appending(path: "/api/send"))
     request.httpMethod = "POST"
     request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")

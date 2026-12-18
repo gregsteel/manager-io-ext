@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { getBrand } from "@/lib/brand";
 import { ReceiptUpload } from "@/components/ReceiptUpload";
 import { getSession } from "@/lib/auth/session";
 
@@ -8,5 +9,5 @@ export default async function UploadPage() {
     redirect("/login");
   }
 
-  return <ReceiptUpload />;
+  return <ReceiptUpload appName={getBrand().appName} />;
 }
