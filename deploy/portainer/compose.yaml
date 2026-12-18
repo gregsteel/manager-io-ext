@@ -1,0 +1,79 @@
+# One accounting deployment: Manager, manager-mcp and receipts.
+#
+# Deployed once per organisation as its own Portainer stack (lilith-accounting,
+# nevhgc-accounting). Everything that differs is a stack variable; see
+# stack.env.example. Stacks share no data, credentials or network.
+#
+# No `name:` or `container_name:` here on purpose: the Portainer stack name
+# namespaces containers and networks, so two stacks don't collide.
+
+services:
+  manager:
+    image: ghcr.io/gregsteel/accounting-manager:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    ports:
+      - "${MANAGER_PORT:?}:8080"
+    volumes:
+      - type: bind
+        source: ${DATA_ROOT:?}/data/manager
+        target: /data
+        bind:
+          create_host_path: false
+
+  manager-mcp:
+    image: ghcr.io/gregsteel/accounting-manager-mcp:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    depends_on:
+      - manager
+    ports:
+      - "${MANAGER_MCP_PORT:?}:8080"
+    volumes:
+      - type: bind
+        source: ${DATA_ROOT:?}/secrets/manager
+        target: /secrets/manager
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${DATA_ROOT:?}/secrets/manager-mcp-oauth
+        target: /root/.local/share/fastmcp
+        bind:
+          create_host_path: false
+    environment:
+      TZ: ${TZ:-Australia/Melbourne}
+      MANAGER_API_URL: http://manager:8080/api2
+      MANAGER_API_KEY: ${MANAGER_API_KEY:?}
+      MANAGER_UI_USERNAME: ${MANAGER_UI_USERNAME:-}
+      MANAGER_UI_PASSWORD: ${MANAGER_UI_PASSWORD:-}
+      MANAGER_MCP_TRANSPORT: http
+      MANAGER_MCP_HTTP_HOST: 0.0.0.0
+      MANAGER_MCP_HTTP_PORT: "8080"
+      MANAGER_MCP_OAUTH_BASE_URL: ${MANAGER_MCP_OAUTH_BASE_URL:?}
+      MANAGER_MCP_OAUTH_GOOGLE_CLIENT_ID: ${MANAGER_MCP_OAUTH_GOOGLE_CLIENT_ID:?}
+      MANAGER_MCP_OAUTH_GOOGLE_CLIENT_SECRET: ${MANAGER_MCP_OAUTH_GOOGLE_CLIENT_SECRET:?}
+      MANAGER_MCP_ALLOWED_EMAILS: ${MANAGER_MCP_ALLOWED_EMAILS:?}
+      MANAGER_MCP_WRITE_SCOPES: ${MANAGER_MCP_WRITE_SCOPES:-}
+      MANAGER_MCP_DELETE_SCOPES: ${MANAGER_MCP_DELETE_SCOPES:-}
+      MANAGER_MCP_BANK_FEED_SYNC_INTERVAL_SECONDS: ${MANAGER_MCP_BANK_FEED_SYNC_INTERVAL_SECONDS:-3600}
+      MANAGER_MCP_BANK_FEED_CONFIG_PATH: /secrets/manager/feeds.config
+
+  receipts:
+    image: ghcr.io/gregsteel/accounting-receipts:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    ports:
+      - "${RECEIPTS_PORT:?}:55666"
+    volumes:
+      - type: bind
+        source: ${DATA_ROOT:?}/data/receipts
+        target: /app/data
+        bind:
+          create_host_path: false
+    environment:
+      TZ: ${TZ:-Australia/Melbourne}
+      APP_ENV: prod
+      DATA_DIR: /app/data
+      ALLOWED_USERS: ${ALLOWED_USERS:?}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:?}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:?}
+      GOOGLE_REDIRECT_URI: ${GOOGLE_REDIRECT_URI:?}
+      SESSION_SECRET: ${SESSION_SECRET:?}
+      NATIVE_APP_REDIRECT: ${NATIVE_APP_REDIRECT:-receipts://auth}

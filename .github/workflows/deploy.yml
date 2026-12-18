@@ -1,0 +1,80 @@
+name: deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+# One run at a time, so an older build can't finish after a newer one and
+# overwrite `latest`.
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: accounting-manager
+            context: docker-manager.io
+          - image: accounting-manager-mcp
+            context: manager-mcp
+          - image: accounting-receipts
+            context: receipt-submission
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - id: time
+        run: echo "now=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          platforms: linux/amd64
+          push: true
+          tags: |
+            ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}:latest
+            ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}:${{ github.sha }}
+          build-args: |
+            BUILD_SHA=${{ github.sha }}
+            BUILD_TIME=${{ steps.time.outputs.now }}
+
+  # Runs only when all three images were published, so neither stack is
+  # redeployed with a partial set.
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - stack: lilith-accounting
+            hook: PORTAINER_WEBHOOK_URL_LILITH
+          - stack: nevhgc-accounting
+            hook: PORTAINER_WEBHOOK_URL_NEVHGC
+    steps:
+      - name: Redeploy ${{ matrix.stack }}
+        env:
+          HOOK_URL: ${{ secrets[matrix.hook] }}
+          STACK: ${{ matrix.stack }}
+        run: |
+          if [ -z "$HOOK_URL" ]; then
+            echo "::warning::No webhook configured for $STACK; not redeployed"
+            exit 0
+          fi
+          curl --fail --silent --show-error --retry 3 --retry-delay 5 \
+            --max-time 600 -X POST "$HOOK_URL"
