@@ -29,12 +29,12 @@ services:
       - "${MANAGER_MCP_PORT:?}:8080"
     volumes:
       - type: bind
-        source: ${DATA_ROOT:?}/secrets/manager
+        source: ${DATA_ROOT:?}/manager
         target: /secrets/manager
         bind:
           create_host_path: false
       - type: bind
-        source: ${DATA_ROOT:?}/secrets/manager-mcp-oauth
+        source: ${DATA_ROOT:?}/manager-mcp-oauth
         target: /root/.local/share/fastmcp
         bind:
           create_host_path: false
@@ -71,9 +71,9 @@ services:
       TZ: ${TZ:-Australia/Melbourne}
       APP_ENV: prod
       DATA_DIR: /app/data
-      ALLOWED_USERS: ${ALLOWED_USERS:?}
-      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:?}
-      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:?}
-      GOOGLE_REDIRECT_URI: ${GOOGLE_REDIRECT_URI:?}
-      SESSION_SECRET: ${SESSION_SECRET:?}
-      NATIVE_APP_REDIRECT: ${NATIVE_APP_REDIRECT:-receipts://auth}
+      ALLOWED_USERS: ${RECEIPTS_ALLOWED_USERS:?}
+      GOOGLE_CLIENT_ID: ${RECEIPTS_GOOGLE_CLIENT_ID:?}
+      GOOGLE_CLIENT_SECRET: ${RECEIPTS_GOOGLE_CLIENT_SECRET:?}
+      GOOGLE_REDIRECT_URI: ${RECEIPTS_GOOGLE_REDIRECT_URI:?}
+      SESSION_SECRET: ${RECEIPTS_SESSION_SECRET:?}
+      NATIVE_APP_REDIRECT: ${RECEIPTS_NATIVE_APP_REDIRECT:-receipts://auth}
