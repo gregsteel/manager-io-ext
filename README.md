@@ -54,6 +54,10 @@ can't (e.g. the Aussie Bank Feeds login); see `manager-mcp/README.md`'s
    user, and explicitly check:
 
    - **Purchase Invoices** with **View, Create, Update** (attachment uploads)
+   - **Payments**, **Receipts** and **Expense Claims** with **View, Create,
+     Update** (`attach_file_to_record`; with less, images fail)
+   - **Settings** with **View**, then **Expense Claim Payers** (listed under
+     Settings) with **View** (`list_expense_claim_payers`)
    - **Bank and Cash Accounts** with **View** (hourly "Check for New
      Transactions" / bank-feed sync). If the sync authenticates but Manager
      still refuses the action, add **Create, Update** on that same tab —
