@@ -6,3 +6,6 @@
 	path = docker-manager.io
 	url = git@github.com:gregsteel/docker-manager.io.git
 	branch = update-manager
+[submodule "manager-bank-feeds"]
+	path = manager-bank-feeds
+	url = https://github.com/gregsteel/manager-bank-feeds.git
